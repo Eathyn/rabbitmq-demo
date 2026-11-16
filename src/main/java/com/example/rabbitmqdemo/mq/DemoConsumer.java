@@ -39,6 +39,15 @@ public class DemoConsumer {
             return;
         }
 
+        System.out.println("processing jobId = " + message.jobId());
+
+        try {
+            Thread.sleep(10_000);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+
         channel.basicAck(deliveryTag, false);
         System.out.println("acked deliveryTag = " + deliveryTag);
 

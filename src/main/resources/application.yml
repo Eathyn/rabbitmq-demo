@@ -14,3 +14,5 @@ spring:
     listener:
       simple:
         acknowledge-mode: manual # Consumer 不再由容器自动确认，而由我们的代码显式调用 basicAck/basicReject
+        concurrency: 2
+        prefetch: 1
