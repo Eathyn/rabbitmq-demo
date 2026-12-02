@@ -24,4 +24,10 @@ public class OutboxDispatcherPracticeController {
         return service.status(id);
     }
 
+    @PostMapping("/simulate-unknown-once")
+    public OutboxDispatcherPracticeService.DispatchResult
+    simulateUnknownOnce() {
+        return service.dispatchWithSimulatedUnknownOnce();
+    }
+
 }

@@ -11,12 +11,14 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @Service
 public class OutboxDispatcherPracticeService {
 
     private final JdbcTemplate jdbcTemplate;
     private final RabbitTemplate rabbitTemplate;
+    private final AtomicBoolean unknownOnce = new AtomicBoolean(true);
 
     public OutboxDispatcherPracticeService(
             JdbcTemplate jdbcTemplate,
@@ -105,6 +107,72 @@ public class OutboxDispatcherPracticeService {
                 ),
                 id
         );
+    }
+
+    public DispatchResult dispatchWithSimulatedUnknownOnce() {
+
+        if (!unknownOnce.compareAndSet(true, false)) {
+            throw new IllegalStateException(
+                    "simulated UNKNOWN has already been used"
+            );
+        }
+
+        List<OutboxRow> pending = jdbcTemplate.query("""
+            SELECT id, aggregate_id, event_type, published_at
+            FROM outbox_events
+            WHERE published_at IS NULL
+            ORDER BY id
+            """,
+                (rs, rowNum) -> new OutboxRow(
+                        rs.getLong("id"),
+                        rs.getLong("aggregate_id"),
+                        rs.getString("event_type"),
+                        rs.getObject(
+                                "published_at",
+                                LocalDateTime.class
+                        )
+                )
+        );
+
+        if (pending.isEmpty()) {
+            return new DispatchResult(0, 0);
+        }
+
+        OutboxRow event = pending.get(0);
+
+        CorrelationData correlation =
+                new CorrelationData("outbox-" + event.id());
+
+        rabbitTemplate.convertAndSend(
+                RabbitConfig.EXCHANGE,
+                RabbitConfig.ROUTING_KEY,
+                new DemoMessage(event.aggregatedId()),
+                correlation
+        );
+
+        /*
+         * 教学控制手段：
+         *
+         * 消息已经交给 RabbitTemplate 发送，
+         * 但这里故意：
+         *
+         * 1. 不调用 correlation.getFuture().get(...)
+         * 2. 不读取最终 Confirm
+         * 3. 不执行 markPublished
+         *
+         * 用来模拟 Publisher 面对 UNKNOWN 时的决策。
+         *
+         * 这不是实际制造网络 Confirm Timeout。
+         */
+        System.out.println("outbox id = " + event.id());
+        System.out.println(
+                "confirm result = UNKNOWN (simulated)"
+        );
+        System.out.println(
+                "skip markPublished for teaching"
+        );
+
+        return new DispatchResult(1, 0);
     }
 
     private record OutboxRow(
